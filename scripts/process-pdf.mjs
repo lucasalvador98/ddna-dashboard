@@ -61,9 +61,9 @@ for (let j = 0; j < chunks.length; j += 50) {
   if (insErr) { console.error(`❌ Insert: ${insErr.message}`); process.exit(1); }
 }
 
-// Mark processed
+// Mark indexed (`processed` is generated from rag_status)
 await supabase.from('repositorio').update({
-  processed: true, total_chunks: chunks.length,
+  rag_status: 'indexado', rag_error: null, total_chunks: chunks.length,
   last_processed_at: new Date().toISOString(),
 }).eq('id', fileId);
 

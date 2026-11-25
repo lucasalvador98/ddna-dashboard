@@ -12,6 +12,7 @@ import {
   CheckCircle,
   Clock,
   Minus,
+  AlertTriangle,
   FileText,
   FileSpreadsheet,
   FileType,
@@ -67,13 +68,22 @@ export function RepoFileDrawer({ file, onClose, onAction, isAdmin, actionInProgr
   const catStyle = CATEGORY_COLORS[file.categoria];
 
   const Icon = type === 'pdf' ? FileText : type === 'xlsx' ? FileSpreadsheet : FileType;
-  const StatusIcon = status.icon === 'check' ? CheckCircle : status.icon === 'clock' ? Clock : Minus;
+  const StatusIcon =
+    status.icon === 'check'
+      ? CheckCircle
+      : status.icon === 'clock'
+        ? Clock
+        : status.icon === 'alert'
+          ? AlertTriangle
+          : Minus;
   const statusColor =
     status.color === 'green'
       ? 'text-emerald-700 bg-emerald-50'
       : status.color === 'amber'
         ? 'text-amber-700 bg-amber-50'
-        : 'text-gray-600 bg-gray-50';
+        : status.color === 'red'
+          ? 'text-red-700 bg-red-50'
+          : 'text-gray-600 bg-gray-50';
 
   const hasMetadataChanges =
     descripcion !== (file.descripcion ?? '') || notas !== (file.notas ?? '');

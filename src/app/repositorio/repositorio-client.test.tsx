@@ -22,6 +22,10 @@ const file = {
   notas: 'Nota existente',
   processed: false,
   total_chunks: 0,
+  rag_mode: 'rag' as const,
+  publicado: true,
+  rag_status: 'pendiente' as const,
+  rag_error: null,
 };
 
 function mockAccess(roleName: string | null, permissionsStatus = 200) {
