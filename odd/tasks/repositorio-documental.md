@@ -112,3 +112,28 @@ existe en la base viva.
 **L7** — Riesgo asumido y no resuelto acá: `doc_chunks` sigue legible y
 escribible con la anon key. Cerrarlo exige mover el chat RAG
 fuera del cliente anónimo. Es una unidad con su propio riesgo, no un detalle de esta.
+
+**L8** — Verificación independiente (read-only, estática): 4 bloqueos reales en la
+migración, corregidos en el commit `b8a0f67`.
+
+1. El backfill de `processed` a `rag_status` corría en **cada** ejecución: un
+   replay habría convertido todo `descarga` / `rag_interno` en RAG público.
+   Ahora las columnas y el backfill viven en un bloque `DO` que sólo actúa en la
+   primera aplicación.
+2. La FK de categorías validaba el valor crudo mientras la semilla usaba
+   `btrim`: se normaliza la columna y los valores vacíos van a
+   `sin-categoria`.
+3. `processed` se quedaba sin índice al dropear la columna; se agrega uno
+   parcial `WHERE processed = FALSE`.
+4. `search_doc_chunks` era `SECURITY DEFINER` con `EXECUTE` para `PUBLIC`: la
+   anon key podía leer chunks internos llamando la RPC directo. Vuelve a ser
+   invoker, con `EXECUTE` sólo para `service_role`, y el chat server-side (que
+   ya exige admin: `checkAdminAuth` en `chat/route.ts` y `AdminOnlyGate` en la
+   página) usa la llave de servicio. Eso además elimina la incoherencia que
+   dejaba el listado de documentos con un corpus distinto al vectorial.
+5. Rollback corregido: dropea la política antes de `publicado` y no manda a
+   reejecutar el schema base, que reinstala la escritura anónima.
+
+**L9** — Queda anotado, sin resolver: el badge de pendientes del sidebar usa la
+anon key, así que ahora cuenta sólo documentos publicados. Si representa carga
+de trabajo del admin, hay que calcularlo server-side.

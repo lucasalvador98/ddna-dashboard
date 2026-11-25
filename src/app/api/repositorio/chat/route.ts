@@ -50,7 +50,13 @@ import { DEFAULT_CHUNK_SIZE } from '@/lib/rag/chunker';
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const OPENAI_MODEL = CHAT_MODEL;
+
+// Server-only: service role keeps internal documents searchable, with anon fallback.
+function createRepositoryClient() {
+  return createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY || SUPABASE_ANON_KEY);
+}
 
 const MAX_TOOL_ROUNDS = 4;
 const MAX_TOOL_CALLS = 8;
@@ -384,7 +390,7 @@ async function searchKnowledgeBase(
   warning?: string;
 }> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const supabaseClient: any = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const supabaseClient: any = createRepositoryClient();
 
   const categoria = options?.categoria;
   const maxChunks = options?.maxChunks ?? 10;
@@ -641,7 +647,7 @@ async function listAllDocuments(
   truncated: boolean;
 }> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const supabaseClient: any = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const supabaseClient: any = createRepositoryClient();
 
   const safeLimit = Math.min(Math.max(Math.trunc(limit) || 100, 1), 500);
 
@@ -1361,7 +1367,7 @@ async function handleChatPOST(request: Request) {
         }
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const supabaseClient: any = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        const supabaseClient: any = createRepositoryClient();
         const totalDocs = await getCachedDocCount(supabaseClient);
 
         const dedupedSources = accumulatedSources.length > 0

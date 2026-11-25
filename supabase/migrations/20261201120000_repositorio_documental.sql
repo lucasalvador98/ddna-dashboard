@@ -55,19 +55,29 @@ ON CONFLICT (slug) DO NOTHING;
 -- ============================================================
 -- 2. Columnas nuevas
 -- ============================================================
-ALTER TABLE repositorio
-  ADD COLUMN IF NOT EXISTS rag_mode TEXT NOT NULL DEFAULT 'rag',
-  ADD COLUMN IF NOT EXISTS publicado BOOLEAN NOT NULL DEFAULT TRUE,
-  ADD COLUMN IF NOT EXISTS rag_status TEXT NOT NULL DEFAULT 'pendiente',
-  ADD COLUMN IF NOT EXISTS rag_error TEXT,
-  ADD COLUMN IF NOT EXISTS hash_archivo TEXT;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'repositorio'
+      AND column_name = 'rag_status'
+  ) THEN
+    ALTER TABLE repositorio
+      ADD COLUMN IF NOT EXISTS rag_mode TEXT NOT NULL DEFAULT 'rag',
+      ADD COLUMN IF NOT EXISTS publicado BOOLEAN NOT NULL DEFAULT TRUE,
+      ADD COLUMN IF NOT EXISTS rag_status TEXT NOT NULL DEFAULT 'pendiente',
+      ADD COLUMN IF NOT EXISTS rag_error TEXT,
+      ADD COLUMN IF NOT EXISTS hash_archivo TEXT;
 
--- Backfill honesto desde el único estado que existía. Todo lo que ya estaba
--- en la tabla era, por definición, repositorio público con intención de RAG.
-UPDATE repositorio
-SET rag_status = CASE WHEN processed THEN 'indexado' ELSE 'pendiente' END,
-    rag_mode = 'rag',
-    publicado = TRUE;
+    -- Backfill honesto desde el único estado que existía. Todo lo que ya estaba
+    -- en la tabla era, por definición, repositorio público con intención de RAG.
+    UPDATE repositorio
+    SET rag_status = CASE WHEN processed THEN 'indexado' ELSE 'pendiente' END,
+        rag_mode = 'rag',
+        publicado = TRUE;
+  END IF;
+END $$;
 
 ALTER TABLE repositorio DROP CONSTRAINT IF EXISTS repositorio_rag_mode_check;
 ALTER TABLE repositorio ADD CONSTRAINT repositorio_rag_mode_check
@@ -87,6 +97,19 @@ ALTER TABLE repositorio ADD CONSTRAINT repositorio_rag_interno_privado
 -- 3. Categoría como FK al catálogo
 -- ============================================================
 ALTER TABLE repositorio DROP CONSTRAINT IF EXISTS repositorio_categoria_fkey;
+
+UPDATE repositorio
+SET categoria = btrim(categoria)
+WHERE categoria <> btrim(categoria);
+
+INSERT INTO repositorio_categorias (slug, label, orden) VALUES
+  ('sin-categoria', 'Sin categoría', 950)
+ON CONFLICT (slug) DO NOTHING;
+
+UPDATE repositorio
+SET categoria = 'sin-categoria'
+WHERE btrim(categoria) = '';
+
 ALTER TABLE repositorio ADD CONSTRAINT repositorio_categoria_fkey
   FOREIGN KEY (categoria)
   REFERENCES repositorio_categorias (slug)
@@ -120,6 +143,7 @@ ALTER TABLE repositorio
 -- 5. Índices
 -- ============================================================
 DROP INDEX IF EXISTS idx_repositorio_processed;
+CREATE INDEX IF NOT EXISTS idx_repositorio_processed ON repositorio (processed) WHERE processed = FALSE;
 CREATE INDEX IF NOT EXISTS idx_repositorio_rag_status ON repositorio(rag_status);
 CREATE INDEX IF NOT EXISTS idx_repositorio_rag_mode ON repositorio(rag_mode);
 CREATE INDEX IF NOT EXISTS idx_repositorio_publicado ON repositorio(publicado);
@@ -145,14 +169,14 @@ REVOKE INSERT, UPDATE, DELETE ON TABLE repositorio_categorias FROM anon, authent
 GRANT SELECT ON TABLE repositorio_categorias TO anon, authenticated;
 
 -- `doc_chunks` queda intencionalmente fuera de este cierre: el chat RAG lo
--- lee directo con anon key (src/app/api/repositorio/chat/route.ts:416, :501,
--- :510) y restringirlo exige rediseñar ese camino primero.
+-- lee directo con service role desde el servidor y restringir sus otros
+-- accesos exige rediseñar ese camino primero.
 
 -- ============================================================
 -- 7. Búsqueda RAG: respeta destino y visibilidad de indexación
 -- ============================================================
--- SECURITY DEFINER para poder consultar chunks de documentos `rag_interno`
--- (que ya no son legibles por PostgREST) sin exponer la tabla completa.
+-- SECURITY INVOKER: sólo service_role puede ejecutarla para consultar chunks
+-- de documentos `rag_interno` sin exponerlos a la anon key.
 CREATE OR REPLACE FUNCTION search_doc_chunks(
   query_embedding vector(1536),
   match_threshold FLOAT DEFAULT 0.5,
@@ -170,7 +194,6 @@ RETURNS TABLE (
   similarity FLOAT
 )
 LANGUAGE plpgsql
-SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 BEGIN
@@ -196,6 +219,9 @@ BEGIN
 END;
 $$;
 
+REVOKE ALL ON FUNCTION search_doc_chunks(vector, FLOAT, INT, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION search_doc_chunks(vector, FLOAT, INT, TEXT) TO service_role;
+
 -- ============================================================
 -- Rollback
 -- ============================================================
@@ -206,12 +232,15 @@ $$;
 --   ALTER TABLE repositorio DROP COLUMN IF EXISTS processed;
 --   ALTER TABLE repositorio ADD COLUMN processed BOOLEAN DEFAULT FALSE;
 --   UPDATE repositorio SET processed = (rag_status = 'indexado');
+--   DROP POLICY IF EXISTS "Lectura pública repositorio" ON repositorio;
 --   ALTER TABLE repositorio
 --     DROP COLUMN IF EXISTS rag_mode,
 --     DROP COLUMN IF EXISTS publicado,
 --     DROP COLUMN IF EXISTS rag_status,
 --     DROP COLUMN IF EXISTS rag_error,
 --     DROP COLUMN IF EXISTS hash_archivo;
+--   CREATE POLICY "Lectura pública repositorio" ON repositorio
+--     FOR SELECT TO PUBLIC USING (TRUE);
 --   DROP INDEX IF EXISTS idx_repositorio_publicado;
 --   DROP INDEX IF EXISTS idx_repositorio_rag_mode;
 --   DROP INDEX IF EXISTS idx_repositorio_rag_status;
@@ -219,5 +248,7 @@ $$;
 --   CREATE INDEX idx_repositorio_processed ON repositorio(processed);
 --   -- Las políticas de escritura abiertas y los grants por defecto NO se
 --   -- restauran: reponerlos reintroduce el agujero de escritura anónima.
---   -- search_doc_chunks: volver a ejecutar 20260514000000_rag_schema.sql.
+--   -- search_doc_chunks: para restaurar el cuerpo anterior, recrear la función
+--   -- con el cuerpo de 20260514000000_rag_schema.sql manteniendo revocado
+--   -- EXECUTE para PUBLIC, anon y authenticated.
 --   DROP TABLE IF EXISTS repositorio_categorias;
