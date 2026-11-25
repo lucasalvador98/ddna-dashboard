@@ -1271,3 +1271,46 @@ Reemplazar el encabezado (hero) de la home del tablero por el banner que pasó e
 - public/logos/portada-observatorio-web.jpg (untracked)
 - src/components/header.tsx, src/components/section-header.tsx, src/components/repositorio/repo-hero.tsx (lenguaje de encabezados)
 - src/lib/app-path.ts + next.config.ts (basePath)
+
+### Session summary: repositorio documental — modelo de destino
+
+## Goal
+
+Separar en el repositorio documental tres ejes que estaban fundidos en un solo
+booleano `processed`: destino (RAG / sólo descarga / interno), visibilidad
+pública y estado técnico de indexación. Sobre ese modelo, dar al admin una
+tabla de todos los documentos con la marca editable y la carga desde el panel.
+
+## Discoveries
+
+- `repositorio` y `doc_chunks` nacieron en `supabase/migrations/20260514000000_rag_schema.sql`; el estado de RAG era un único `processed BOOLEAN` que mezclaba intención, pendiente y error.
+- Las políticas `INSERT/UPDATE WITH CHECK (TRUE)` + `USING (TRUE)` de ese archivo, sumadas a los grants por defecto de PostgREST, permitían **escritura anónima** sobre `repositorio`. El hardening de `20260811150600_revoke_default_grants.sql` sólo cubrió `formularios` y `respuestas_formulario`.
+- El chat RAG (`src/app/api/repositorio/chat/route.ts`) usa la anon key y lee `doc_chunks` **directo** además de la RPC `search_doc_chunks`, así que restringir esa tabla exige rediseñar ese camino: quedó fuera de alcance a propósito.
+- La API de subida ya existía (`src/app/api/repositorio/upload/route.ts`, guard `checkAdminAuth()`, bucket `ddna-repositorio`) y la UI de subida también (`src/components/repositorio/repo-upload-zone.tsx`). Lo que faltaba era la marca de destino y la tabla admin.
+- `repo-group-list.tsx` agrupaba sólo las seis categorías hardcodeadas: una categoría nueva en la base habría hecho desaparecer esos documentos del listado público.
+
+## Accomplished
+
+- Migración `supabase/migrations/20261201120000_repositorio_documental.sql`: catálogo `repositorio_categorias` con FK por slug, columnas `rag_mode`/`publicado`/`rag_status`/`rag_error`/`hash_archivo`, `processed` como columna generada desde `rag_status`, CHECK que prohíbe `rag_interno` público, RLS de lectura sólo para publicados, revocación de escritura anónima y `search_doc_chunks` como SECURITY DEFINER filtrada por destino.
+- `src/lib/repositorio.ts`: `RagMode`, `RagStatus`, `RepositorioCategoria`, `RAG_MODES`, `RAG_STATUS_LABELS`, `categoryStyle()` con fallback, y `getStatus()` que ya no miente con los documentos de sólo descarga.
+- `src/lib/repositorio-admin.ts`: regla pura `resolveMarkUpdate()` (9 tests) que rechaza `rag_interno` público y los pedidos vacíos.
+- `/admin/repositorio`: página server (service role) + panel cliente con filtros, contadores y marca editable; `PATCH /api/admin/repositorio` con `checkAdminAuth()`.
+- El pipeline escribe `rag_status` (no `processed`) en `process-document.ts`, `api/repositorio/process`, `process-pdf.mjs`, `reindex-local.mjs` y `reindex-rag.mjs`; `processDocument` saltea documentos de sólo descarga.
+- `RepoUploadZone` acepta destino y catálogo de la base, y se reusa en el panel admin en lugar de duplicar el formulario.
+- Verificado: `tsc --noEmit` limpio, tests nuevos en verde (los de `tests/resolve-supabase-url` ya fallaban antes).
+
+## Next Steps
+
+1. **La migración no está aplicada**: no hay Postgres ni docker locales y aplicarla en el VPS es un deploy, que requiere avisar al DevOps. Hasta aplicarla, `/repositorio` filtra por `publicado` y fallaría con la columna ausente.
+2. Aplicar y verificar en la base: catálogo sembrado, backfill de `rag_status`, y que `processed` quedó generado (los scripts ya no lo escriben).
+3. Decidir si se cierra también `doc_chunks` (riesgo propio) moviendo el chat a service role antes de restringir la tabla.
+4. Cargar la tanda de recursos faltantes desde `/admin/repositorio`.
+
+## Relevant Files
+
+- supabase/migrations/20261201120000_repositorio_documental.sql
+- src/lib/repositorio.ts, src/lib/repositorio-admin.ts (+ test)
+- src/app/admin/repositorio/page.tsx, src/app/api/admin/repositorio/route.ts
+- src/components/repositorio/repositorio-admin-panel.tsx (+ test), repo-upload-zone.tsx
+- src/lib/rag/process-document.ts (+ test), scripts/reindex-rag.mjs
+- odd/tasks/repositorio-documental.md
