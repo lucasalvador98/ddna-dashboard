@@ -64,7 +64,9 @@ export default function RepositorioClient({ initialFiles }: Props) {
     );
   });
 
-  const pendingCount = files.filter(f => !f.processed && f.url_storage).length;
+  const pendingCount = files.filter(
+    f => f.rag_mode !== 'descarga' && !f.processed && f.url_storage
+  ).length;
 
   // ── Process pending ────────────────────────────────────────────────────────
   const processPending = useCallback(async () => {

@@ -10,7 +10,7 @@ import {
   CheckCircle,
 } from 'lucide-react';
 import clsx from 'clsx';
-import { CATEGORIES, CATEGORY_LABELS, CATEGORY_COLORS } from '@/lib/repositorio';
+import { CATEGORIES, CATEGORY_LABELS, categoryStyle } from '@/lib/repositorio';
 import type { RepoFile, ProcessResult } from '@/lib/repositorio';
 import { RepoFileCard } from './repo-file-card';
 import { RepoFileRow } from './repo-file-row';
@@ -48,11 +48,19 @@ export function RepoGroupList({
     });
   };
 
-  // Group files by category, preserving canonical order
-  const grouped = CATEGORIES.map(c => ({
-    cat: c.value,
-    files: files.filter(f => f.categoria === c.value),
-  })).filter(g => g.files.length > 0);
+  // Group files by category: canonical order first, then any category that
+  // only exists in the database (a new one added from the admin panel).
+  // Without the second group those documents would vanish from the public list.
+  const extraCats = Array.from(new Set(files.map(f => f.categoria)))
+    .filter(cat => !CATEGORIES.some(c => c.value === cat))
+    .sort();
+
+  const grouped = [...CATEGORIES.map(c => c.value), ...extraCats]
+    .map(cat => ({
+      cat,
+      files: files.filter(f => f.categoria === cat),
+    }))
+    .filter(g => g.files.length > 0);
 
   if (grouped.length === 0) {
     return (
@@ -138,7 +146,7 @@ export function RepoGroupList({
 
       {grouped.map(({ cat, files: groupFiles }) => {
         const isCollapsed = collapsed.has(cat);
-        const catStyle = CATEGORY_COLORS[cat];
+        const catStyle = categoryStyle(cat);
         const processedCount = groupFiles.filter(f => f.processed).length;
         return (
           <div key={cat} className="bg-white border border-gray-200 rounded-2xl overflow-hidden">
