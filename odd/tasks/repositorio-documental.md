@@ -114,7 +114,7 @@ escribible con la anon key. Cerrarlo exige mover el chat RAG
 fuera del cliente anónimo. Es una unidad con su propio riesgo, no un detalle de esta.
 
 **L8** — Verificación independiente (read-only, estática): 4 bloqueos reales en la
-migración, corregidos en el commit `b8a0f67`.
+migración, corregidos en el commit "fix(repositorio): cerrar los 4 bloqueos".
 
 1. El backfill de `processed` a `rag_status` corría en **cada** ejecución: un
    replay habría convertido todo `descarga` / `rag_interno` en RAG público.
