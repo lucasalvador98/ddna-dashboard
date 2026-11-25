@@ -13,6 +13,7 @@ async function fetchCounts(): Promise<Record<RouteKey, number>> {
       .from('repositorio')
       .select('*', { count: 'exact', head: true })
       .eq('processed', false)
+      .neq('rag_mode', 'descarga')
       .not('url_storage', 'is', null),
     anon
       .from('formularios')

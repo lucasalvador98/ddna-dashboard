@@ -46,6 +46,8 @@ export default function RepositorioClient({ initialFiles }: Props) {
     const { data, error } = await supabase
       .from('repositorio')
       .select('*')
+      .eq('publicado', true)
+      .neq('rag_mode', 'rag_interno')
       .order('categoria', { ascending: true })
       .order('nombre_archivo', { ascending: true });
 
@@ -64,7 +66,9 @@ export default function RepositorioClient({ initialFiles }: Props) {
     );
   });
 
-  const pendingCount = files.filter(f => !f.processed && f.url_storage).length;
+  const pendingCount = files.filter(
+    f => f.rag_mode !== 'descarga' && !f.processed && f.url_storage
+  ).length;
 
   // ── Process pending ────────────────────────────────────────────────────────
   const processPending = useCallback(async () => {

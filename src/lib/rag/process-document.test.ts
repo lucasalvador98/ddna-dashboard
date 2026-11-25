@@ -28,7 +28,8 @@ const FILE_ROW = {
   tipo_documento: 'pdf',
   url_storage:
     'https://test.supabase.co/storage/v1/object/public/ddna-repositorio/informes/1-informe.pdf',
-  processed: false,
+  rag_mode: 'rag' as const,
+  rag_status: 'pendiente' as const,
   categoria: 'salud',
 };
 
@@ -50,13 +51,13 @@ interface Captured {
   updates: Array<Record<string, unknown>>;
 }
 
-function createSupabaseMock(captured: Captured) {
+function createSupabaseMock(captured: Captured, row: Record<string, unknown> = FILE_ROW) {
   return {
     from(table: string) {
       if (table === 'repositorio') {
         return {
           select: () => ({
-            eq: () => ({ single: async () => ({ data: FILE_ROW, error: null }) }),
+            eq: () => ({ single: async () => ({ data: row, error: null }) }),
           }),
           update: (values: Record<string, unknown>) => ({
             eq: async () => {
@@ -115,7 +116,7 @@ describe('processDocument embedding policy', () => {
     vi.unstubAllEnvs();
   });
 
-  it('does not mark the document processed when an embedding is null and the key is configured', async () => {
+  it('does not mark the document indexed when an embedding is null and the key is configured', async () => {
     const processDocument = await loadProcessDocument('sk-test-key');
     mockGenerateEmbeddingsBatch.mockResolvedValue([[0.1, 0.2], null]);
 
@@ -127,10 +128,12 @@ describe('processDocument embedding policy', () => {
     expect(result.success).toBe(false);
     expect(result.error).toContain('Embedding generation incomplete');
     expect(captured.insertedRows).toHaveLength(0);
-    expect(captured.updates).toHaveLength(0);
+    expect(captured.updates).toHaveLength(1);
+    expect(captured.updates[0].rag_status).toBe('error');
+    expect(String(captured.updates[0].rag_error)).toContain('Embedding generation incomplete');
   });
 
-  it('stores chunks without embeddings and marks processed when no key is configured', async () => {
+  it('stores chunks without embeddings and marks the document indexed when no key is configured', async () => {
     const processDocument = await loadProcessDocument();
 
     const result = await processDocument(
@@ -143,6 +146,35 @@ describe('processDocument embedding policy', () => {
     expect(captured.insertedRows).toHaveLength(2);
     expect(captured.insertedRows.every(row => row.embedding === null)).toBe(true);
     expect(captured.updates).toHaveLength(1);
-    expect(captured.updates[0].processed).toBe(true);
+    expect(captured.updates[0].rag_status).toBe('indexado');
+  });
+
+  it('does not index a document whose destination is public download only', async () => {
+    const processDocument = await loadProcessDocument();
+
+    const result = await processDocument(
+      createSupabaseMock(captured, { ...FILE_ROW, rag_mode: 'descarga' }) as unknown as SupabaseParam,
+      FILE_ID
+    );
+
+    expect(result.success).toBe(true);
+    expect(mockGenerateEmbeddingsBatch).not.toHaveBeenCalled();
+    expect(mockChunkText).not.toHaveBeenCalled();
+    expect(captured.insertedRows).toHaveLength(0);
+    expect(captured.updates).toHaveLength(0);
+  });
+
+  it('does not re-index a document that is already indexed', async () => {
+    const processDocument = await loadProcessDocument();
+
+    const result = await processDocument(
+      createSupabaseMock(captured, { ...FILE_ROW, rag_status: 'indexado' }) as unknown as SupabaseParam,
+      FILE_ID
+    );
+
+    expect(result.success).toBe(true);
+    expect(mockChunkText).not.toHaveBeenCalled();
+    expect(captured.insertedRows).toHaveLength(0);
+    expect(captured.updates).toHaveLength(0);
   });
 });

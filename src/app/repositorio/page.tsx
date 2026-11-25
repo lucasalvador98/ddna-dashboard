@@ -19,6 +19,8 @@ async function RepositorioContent() {
   const { data, error } = await supabase
     .from('repositorio')
     .select('*')
+    .eq('publicado', true)
+    .neq('rag_mode', 'rag_interno')
     .order('categoria', { ascending: true })
     .order('nombre_archivo', { ascending: true });
 

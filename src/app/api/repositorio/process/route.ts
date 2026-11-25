@@ -194,7 +194,8 @@ export async function POST(request: Request) {
     const { error: updateError } = await supabase
       .from('repositorio')
       .update({
-        processed: true,
+        rag_status: 'indexado',
+        rag_error: null,
         total_chunks: chunks.length,
         last_processed_at: new Date().toISOString(),
       })

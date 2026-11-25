@@ -30,8 +30,33 @@ interface RepositorioRow {
   nombre_archivo: string;
   tipo_documento: string;
   url_storage: string | null;
-  processed: boolean;
+  rag_mode: 'rag' | 'descarga' | 'rag_interno';
+  rag_status: 'pendiente' | 'procesando' | 'indexado' | 'error';
   categoria: string;
+}
+
+/**
+ * Escribe el estado técnico de indexación.
+ *
+ * `processed` ya no se escribe: es una columna generada desde `rag_status`.
+ */
+async function markStatus(
+  supabase: SupabaseClient,
+  fileId: string,
+  status: 'indexado' | 'error',
+  error: string | null = null,
+): Promise<void> {
+  const { error: updateError } = await supabase
+    .from('repositorio')
+    .update({ rag_status: status, rag_error: error })
+    .eq('id', fileId);
+
+  if (updateError) {
+    console.error(
+      `Failed to mark document ${fileId} as ${status}:`,
+      updateError.message,
+    );
+  }
 }
 
 interface ExtractResult {
@@ -113,8 +138,13 @@ export async function processDocument(
 
   const file = fileRow as RepositorioRow;
 
-  // 2. Skip if already processed
-  if (file.processed) {
+  // 2. Skip documents that are not meant for the RAG, or that are already
+  // indexed. `rag_mode = 'descarga'` is a deliberate choice: there is nothing
+  // to retry, so it is not an error.
+  if (file.rag_mode === 'descarga') {
+    return { success: true, totalChunks: 0, textLength: 0 };
+  }
+  if (file.rag_status === 'indexado') {
     return { success: true, totalChunks: 0, textLength: 0 };
   }
 
@@ -221,11 +251,13 @@ export async function processDocument(
 
   if (embeddingsConfigured && chunks.some((_, i) => !embeddings?.[i])) {
     const embeddedCount = embeddings ? embeddings.filter(Boolean).length : 0;
+    const message = `Embedding generation incomplete (${embeddedCount}/${chunks.length} chunks embedded). Document left unprocessed so it can be retried.`;
+    await markStatus(supabase, fileId, 'error', message);
     return {
       success: false,
       totalChunks: 0,
       textLength: extractedText.length,
-      error: `Embedding generation incomplete (${embeddedCount}/${chunks.length} chunks embedded). Document left unprocessed so it can be retried.`,
+      error: message,
     };
   }
 
@@ -246,11 +278,13 @@ export async function processDocument(
   const { error: insertError } = await supabase.from('doc_chunks').insert(chunksToInsert);
 
   if (insertError) {
+    const message = `Failed to insert chunks: ${insertError.message}`;
+    await markStatus(supabase, fileId, 'error', message);
     return {
       success: false,
       totalChunks: 0,
       textLength: extractedText.length,
-      error: `Failed to insert chunks: ${insertError.message}`,
+      error: message,
     };
   }
 
@@ -258,7 +292,8 @@ export async function processDocument(
   const { error: updateError } = await supabase
     .from('repositorio')
     .update({
-      processed: true,
+      rag_status: 'indexado',
+      rag_error: null,
       total_chunks: chunks.length,
       last_processed_at: new Date().toISOString(),
     })

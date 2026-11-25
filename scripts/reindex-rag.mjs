@@ -297,9 +297,12 @@ async function reindexar(arch, APLICAR) {
 
   if (falloInsercion) {
     // Los chunks viejos ya se borraron. Si el archivo queda marcado como
-    // procesado con cero chunks, ni el runtime ni un reintento lo recuperan.
-    await supabase.from('repositorio').update({ processed: false }).eq('id', arch.id);
-    console.log('  ⚠️  inserción incompleta: quedó marcado como NO procesado.');
+    // indexado con cero chunks, ni el runtime ni un reintento lo recuperan.
+    await supabase
+      .from('repositorio')
+      .update({ rag_status: 'error', rag_error: 'inserción de chunks incompleta' })
+      .eq('id', arch.id);
+    console.log('  ⚠️  inserción incompleta: quedó marcado como NO indexado.');
     console.log('  Volvé a correr el mismo comando: empieza borrando.');
     return;
   }
@@ -307,7 +310,8 @@ async function reindexar(arch, APLICAR) {
   await supabase
     .from('repositorio')
     .update({
-      processed: true,
+      rag_status: 'indexado',
+      rag_error: null,
       total_chunks: chunks.length,
       last_processed_at: new Date().toISOString(),
     })

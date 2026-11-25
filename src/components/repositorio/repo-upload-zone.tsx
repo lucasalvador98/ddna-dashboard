@@ -3,17 +3,22 @@
 import { useState, useRef, useCallback } from 'react';
 import { Upload, X, CheckCircle, AlertCircle, FileText, Loader2 } from 'lucide-react';
 import clsx from 'clsx';
-import { CATEGORIES, formatBytes, getFileType, FILE_TYPE_COLORS } from '@/lib/repositorio';
+import { CATEGORIES, RAG_MODES, formatBytes, getFileType, FILE_TYPE_COLORS } from '@/lib/repositorio';
+import type { RagMode, RepoFile, RepositorioCategoria } from '@/lib/repositorio';
 import { dashboardPath } from '@/lib/app-path';
 
 interface Props {
-  onUploaded?: () => void;
+  /** Recibe la fila creada cuando la API la devuelve. */
+  onUploaded?: (file?: RepoFile) => void;
+  /** Catálogo de categorías de la base; si falta, usa el catálogo semilla. */
+  categorias?: RepositorioCategoria[];
 }
 
-export function RepoUploadZone({ onUploaded }: Props) {
+export function RepoUploadZone({ onUploaded, categorias }: Props) {
   const [dragOver, setDragOver] = useState(false);
   const [file, setFile] = useState<File | null>(null);
-  const [categoria, setCategoria] = useState('informes');
+  const [categoria, setCategoria] = useState(categorias?.[0]?.slug ?? 'informes');
+  const [destino, setDestino] = useState<RagMode>('rag');
   const [descripcion, setDescripcion] = useState('');
   const [notas, setNotas] = useState('');
   const [uploading, setUploading] = useState(false);
@@ -23,6 +28,9 @@ export function RepoUploadZone({ onUploaded }: Props) {
 
   const accepted = '.pdf,.xlsx,.xls,.docx,.doc';
   const acceptList = accepted.split(',');
+  const categoriaOptions = categorias?.length
+    ? categorias.map(c => ({ value: c.slug, label: c.label }))
+    : CATEGORIES;
 
   const isAccepted = (f: File) => {
     const lower = f.name.toLowerCase();
@@ -75,6 +83,7 @@ export function RepoUploadZone({ onUploaded }: Props) {
     formData.append('categoria', categoria);
     formData.append('descripcion', descripcion);
     formData.append('notas', notas);
+    formData.append('rag_mode', destino);
 
     try {
       const res = await fetch(dashboardPath('/api/repositorio/upload'), { method: 'POST', body: formData });
@@ -84,7 +93,7 @@ export function RepoUploadZone({ onUploaded }: Props) {
       } else {
         setSuccess(`"${file.name}" subido correctamente.`);
         reset();
-        onUploaded?.();
+        onUploaded?.(data.file as RepoFile | undefined);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -160,7 +169,7 @@ export function RepoUploadZone({ onUploaded }: Props) {
           </div>
 
           {/* Metadata fields */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="text-[10px] text-gray-400 uppercase tracking-wider mb-1 block">
                 Categoría
@@ -170,9 +179,29 @@ export function RepoUploadZone({ onUploaded }: Props) {
                 onChange={e => setCategoria(e.target.value)}
                 className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-navy focus:border-transparent outline-none bg-white"
               >
-                {CATEGORIES.map(c => (
+                {categoriaOptions.map(c => (
                   <option key={c.value} value={c.value}>
                     {c.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label
+                className="text-[10px] text-gray-400 uppercase tracking-wider mb-1 block"
+                htmlFor="upload-destino"
+              >
+                Destino
+              </label>
+              <select
+                id="upload-destino"
+                value={destino}
+                onChange={e => setDestino(e.target.value as RagMode)}
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-navy focus:border-transparent outline-none bg-white"
+              >
+                {RAG_MODES.map(mode => (
+                  <option key={mode.value} value={mode.value}>
+                    {mode.label}
                   </option>
                 ))}
               </select>

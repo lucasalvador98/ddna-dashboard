@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { processDocument } from '@/lib/rag/process-document';
 import { checkAdminAuth } from '@/lib/auth-guard';
+import { isRagMode, type RagMode } from '@/lib/repositorio';
 
 // Initialize admin client with service role (for internal API only)
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
@@ -26,6 +27,18 @@ export async function POST(request: Request) {
   const categoria = (formData.get('categoria') as string) || 'informes';
   const descripcion = (formData.get('descripcion') as string) || '';
   const notas = (formData.get('notas') as string) || '';
+
+  const ragModeInput = formData.get('rag_mode');
+  if (ragModeInput !== null && !isRagMode(ragModeInput)) {
+    return NextResponse.json(
+      { error: 'Destino inválido: usá rag, descarga o rag_interno.' },
+      { status: 400 }
+    );
+  }
+  const ragMode: RagMode = isRagMode(ragModeInput) ? ragModeInput : 'rag';
+  // `rag_interno` es, por definición, no público (misma regla que el CHECK de
+  // la base): se resuelve acá para que el insert no dependa de un rechazo.
+  const publicado = ragMode !== 'rag_interno';
 
   if (!file) {
     return NextResponse.json({ error: 'No file provided' }, { status: 400 });
@@ -77,6 +90,8 @@ export async function POST(request: Request) {
         tamano_bytes: file.size,
         url_storage: publicUrl,
         notas: notas,
+        rag_mode: ragMode,
+        publicado: publicado,
       })
       .select()
       .single();
@@ -86,19 +101,23 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: metaError.message }, { status: 500 });
     }
 
-    // Trigger async processing in background (don't await)
+    // Un documento de sólo descarga no se indexa: no tiene sentido disparar el
+    // pipeline para que lo descarte en el primer paso.
     const repositorioId = metaData.id;
-    // processDocument reports failures as values, not by throwing, so the
-    // result must be consumed or the failure would be silent.
-    processDocument(supabase, repositorioId)
-      .then(result => {
-        if (!result.success) {
-          console.error(
-            `Background processing failed for ${repositorioId}: ${result.error ?? 'unknown error'}`
-          );
-        }
-      })
-      .catch(err => console.error('Background processing threw:', err));
+    if (ragMode !== 'descarga') {
+      // Trigger async processing in background (don't await)
+      // processDocument reports failures as values, not by throwing, so the
+      // result must be consumed or the failure would be silent.
+      processDocument(supabase, repositorioId)
+        .then(result => {
+          if (!result.success) {
+            console.error(
+              `Background processing failed for ${repositorioId}: ${result.error ?? 'unknown error'}`
+            );
+          }
+        })
+        .catch(err => console.error('Background processing threw:', err));
+    }
 
     return NextResponse.json({
       success: true,

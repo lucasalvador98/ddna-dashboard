@@ -2,12 +2,13 @@
 
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { LayoutDashboard, Users, Settings } from 'lucide-react';
+import { LayoutDashboard, Users, Settings, FolderOpen } from 'lucide-react';
 import clsx from 'clsx';
 import { LoginGate } from '@/components/login-gate';
 
 const TABS = [
   { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/admin/repositorio', label: 'Repositorio', icon: FolderOpen },
   { href: '/admin/usuarios', label: 'Usuarios', icon: Users },
   { href: '/admin/config', label: 'Configuración', icon: Settings },
 ];
