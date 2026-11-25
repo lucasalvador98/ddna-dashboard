@@ -137,3 +137,40 @@ migración, corregidos en el commit `b8a0f67`.
 **L9** — Queda anotado, sin resolver: el badge de pendientes del sidebar usa la
 anon key, así que ahora cuenta sólo documentos publicados. Si representa carga
 de trabajo del admin, hay que calcularlo server-side.
+
+**L10** — Migración aplicada en la base viva (2026-12-01), con túnel SSH al MCP
+self-hosted.
+
+Estado previo real: 13 filas en `repositorio`, todas `processed = true`, 5
+categorías sin espacios ni vacías, 4192 chunks, `search_doc_chunks` invoker, y
+la política de lectura ya no era la del archivo original sino `repositorio_read`
+con `USING (true)`.
+
+- **Dry-run transaccional** (`BEGIN` … `ROLLBACK`) sobre la base real: el archivo
+  completo corrió sin errores y el esquema quedó idéntico (13 filas, 0 columnas
+  nuevas, 1 política). Es la verificación que el review estático no podía dar.
+- **Aplicación** con `apply_migration`: versiones `20261125200635` y
+  `20261125200737`. La base registra sus propios timestamps, que no coinciden con
+  el nombre de los archivos; no es un error, pero conviene saberlo.
+- **Verificado post-aplicación**: 13 filas con `rag_mode = 'rag'`,
+  `rag_status = 'indexado'`, `publicado = true`; `processed` generada; catálogo
+  con 7 filas incluida `sin-categoria`; FK presente; RPC de 4 argumentos con
+  `EXECUTE` sólo para `service_role`; y prueba funcional con rol `anon`: 0 filas
+  internas visibles, 13 publicadas visibles.
+
+**L11** — Defecto detectado al aplicar: como la política viva se llamaba
+`repositorio_read`, el `DROP POLICY` del primer archivo no la eliminó y quedaron
+**dos** políticas SELECT permisivas. PostgreSQL las combina con OR, así que la
+laxa anulaba el filtro de visibilidad. Corregido en
+`20261201130000_repositorio_lectura_politica_duplicada.sql`. La lección: nunca
+dropear políticas por nombre asumido; verificar `pg_policies` antes.
+
+**L12** — Anotados, sin resolver: (a) existe un overload viejo de
+`search_doc_chunks` de 3 argumentos, ejecutable por `anon`; la app siempre pasa
+`category_filter` así que usa el de 4, pero el de 3 sigue vivo como superficie;
+(b) `doc_chunks` sigue con política de lectura pública.
+
+**L13** — Ventana degradada hasta el deploy: el chat vectorial cae a búsqueda por
+texto (la RPC ya no la puede ejecutar `anon`) y la subida de documentos crea la
+fila sin indexar (el código desplegado escribe `processed`). Ninguna de las dos
+pierde datos. El deploy del branch requiere coordinar con el DevOps.
