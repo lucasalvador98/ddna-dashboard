@@ -87,3 +87,9 @@ docs/FUENTES_DATOS_LOCALIDAD.md
 
 # Crudos y descargas de los ETL (radios censales, anuarios, censo)
 .tmp-censo/
+
+# Caché de PowerShell que Windows crea si el CWD del repo se usa como HOME
+Microsoft/
+
+# Material fuente de informes (PDFs/XLSX pesados): no se versiona
+docs/insumos-*/
