@@ -1,8 +1,8 @@
 # DDNA Dashboard — Estado del Proyecto
 
-> **Última actualización**: Octubre 2026
+> **Última actualización**: Noviembre 2026
 > **Producción**: http://179.199.132.207/observatorio/ — VPS Hostinger, self-hosted (Caddy)
-> **Legacy**: https://ddna-dashboard.vercel.app/ — Vercel + Supabase Cloud; integración con GitHub desconectada el 2026-10-07, retiro pendiente
+> **Legacy**: **RETIRADO** — Vercel + Supabase Cloud (integración con GitHub desconectada el 2026-10-07, retirado 2026-11-18)
 > **Repo**: https://github.com/lucasalvador98/ddna-dashboard
 > **Supabase**: self-hosted en la VPS (API: http://179.199.132.207:8000). Cloud histórico `ppyyqrvirjqmfpqaqnxy` solo para el legacy y los scripts de migración (`CLOUD_*`)
 
@@ -104,7 +104,28 @@
 | Embeddings | OpenAI `text-embedding-3-small` |
 | LLM | OpenAI (`gpt-4o-mini`) |
 | Charts | Recharts |
-| Deploy | VPS Hostinger (Docker) + legacy Vercel |
+| Deploy | **VPS Hostinger (Docker)** - legacy Vercel retirado |
+
+## Estado de Datos (verificado 2026-11-18)
+
+| Categoría | Última actualización | Estado |
+|---------|---------------------|--------|
+| pobreza | 2026-09-30 | ✅ Actualizado |
+| salud | 2026-10-20 | ✅ Actualizado |
+| educacion | 2026-09-29 | ✅ Actualizado |
+| salud_adolescente | 2026-10-07 | ✅ Actualizado |
+| anuario_educacion | 2026-10-19 | ✅ Actualizado |
+| demografia | 2026-10-05 | ✅ Actualizado |
+| seguridad | 2026-06-10 | ⚠️ Stale (160 días) |
+| inversion | 2026-06-25 | ⚠️ Stale (145 días) |
+| empleo | 2026-09-30 | ⚠️ Stale (49 días) |
+| consumo | 2026-04-28 | ⚠️ Stale (203 días) |
+| canastas | 2026-09-30 | ⚠️ Stale (49 días) |
+| senaf | 2026-08-19 | ⚠️ Stale (90 días) |
+| deis | 2026-04-28 | ⚠️ Stale (203 días) |
+| aprender | 2026-04-28 | ⚠️ Stale (203 días) |
+
+**Datos cargados pero no visibles**: CNV vacunación 2024-2025 (1,399 filas) - **VERIFICADO**: El código EN `src/app/salud/page.tsx` YA incluye CNV vacunación (importa `CNV_VACUNA_NOMBRES`, incluye en `NOMBRES_SALUD`, y tiene componente `CoberturaCnv`). Si no se muestra, el problema es de datos o de la vista `vw_category_freshness`.
 
 ---
 

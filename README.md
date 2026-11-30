@@ -1,7 +1,7 @@
 # DDNA Dashboard
 
 > **Producción**: http://179.199.132.207/observatorio/ — VPS Hostinger, self-hosted (Caddy)
-> **Legacy**: https://ddna-dashboard.vercel.app/ — Vercel + Supabase Cloud; integración con GitHub desconectada el 2026-10-07, retiro pendiente
+> **Legacy**: **RETIRADO** — Vercel + Supabase Cloud (integración con GitHub desconectada el 2026-10-07, retirado 2026-11-18)
 > Tablero General de Monitoreo de la **Defensoría de los Derechos de Niñas, Niños y Adolescentes** — Provincia de Córdoba
 
 Sistema de monitoreo y visualización de indicadores de infancia y adolescencia que reemplaza la dependencia de Power BI por una solución web moderna, de código abierto y mantenible. **Deployado en Docker sobre una VPS de Hostinger**, con Supabase self-hosted en la misma VPS.
